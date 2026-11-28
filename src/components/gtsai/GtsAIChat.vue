@@ -651,6 +651,15 @@ const send = async (route = '/message') => {
       }),
     })
 
+    // Отказ до начала стрима (вход, токен, лимит) шлюз отдаёт обычным JSON, а
+    // не кадрами SSE. Раньше такой ответ молча пропускался: пузырь оставался
+    // пустым, и человек не понимал, что случилось.
+    if ((r.headers.get('content-type') || '').includes('application/json')) {
+      const j = await r.json().catch(() => ({}))
+      if (!j.success) error.value = j.message || 'Запрос не выполнен'
+      return
+    }
+
     const reader = r.body.getReader()
     const decoder = new TextDecoder()
     let buf = ''
