@@ -1,13 +1,54 @@
 <template>
-  <div class="gtsai">
+  <div class="gtsai" ref="root">
     <div class="gtsai-head">
       <!-- На собственной странице заголовок уже напечатан шаблоном сайта,
            второй такой же рядом выглядит ошибкой. Список чатов остаётся. -->
       <span v-if="heading !== false" class="gtsai-title">{{ headingText }}</span>
-      <select v-if="chats.length" class="gtsai-chats" :value="chatId" @change="openChat($event.target.value)">
-        <option :value="0">Новый чат</option>
-        <option v-for="c in chats" :key="c.id" :value="c.id">{{ c.title || ('чат ' + c.id) }}</option>
-      </select>
+      <!-- Список чатов — своя выпадашка, а не <select>: в системном списке
+           не переименовать, не видно дат, и длинные заголовки режутся молча. -->
+      <template v-if="history">
+        <button
+          class="gtsai-switch"
+          :class="{ 'gtsai-switch--open': listOpen }"
+          :title="currentTitle"
+          @click="toggleList"
+        >
+          <span class="gtsai-switch-text">{{ currentTitle }}</span>
+          <span class="gtsai-switch-caret">▾</span>
+        </button>
+        <button class="gtsai-icon-btn" title="Новый чат" :disabled="busy" @click="newChat">＋</button>
+      </template>
+    </div>
+
+    <div v-if="listOpen" class="gtsai-list" @keydown.esc="listOpen = false">
+      <div v-if="!chats.length" class="gtsai-list-empty">Чатов пока нет</div>
+      <template v-for="g in chatGroups" :key="g.label">
+        <div class="gtsai-list-group">{{ g.label }}</div>
+        <div
+          v-for="c in g.items"
+          :key="c.id"
+          class="gtsai-list-item"
+          :class="{ 'gtsai-list-item--on': String(c.id) === String(chatId) }"
+          @click="editId !== c.id && pickChat(c.id)"
+        >
+          <input
+            v-if="editId === c.id"
+            ref="editInput"
+            v-model="editTitle"
+            class="gtsai-list-edit"
+            maxlength="120"
+            @click.stop
+            @keydown.enter.prevent="saveTitle(c)"
+            @keydown.esc.stop.prevent="editId = 0"
+            @blur="saveTitle(c)"
+          >
+          <template v-else>
+            <span class="gtsai-list-title">{{ c.title || ('чат ' + c.id) }}</span>
+            <span class="gtsai-list-date">{{ chatDate(c.updatedon) }}</span>
+            <button class="gtsai-list-rename" title="Переименовать" @click.stop="startRename(c)">✎</button>
+          </template>
+        </div>
+      </template>
     </div>
 
     <div class="gtsai-feed" ref="feed">
@@ -222,6 +263,110 @@ let controller = null
 
 const headingText = computed(() => props.title || settingTitle.value || 'Чат ИИ')
 
+/* ---------------- Список чатов ---------------- */
+
+const history = ref(false)
+const listOpen = ref(false)
+const editId = ref(0)
+const editTitle = ref('')
+const editInput = ref()
+const root = ref()
+
+const currentTitle = computed(() => {
+  if (!chatId.value) return 'Новый чат'
+  const c = chats.value.find((x) => String(x.id) === String(chatId.value))
+  return c ? (c.title || 'чат ' + c.id) : 'чат ' + chatId.value
+})
+
+// MODX отдаёт «2026-11-28 20:18:00» — без T Safari такую строку не разбирает.
+const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null)
+const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+
+// Группы как в привычных чатах: по ним прошлый разговор ищут глазами.
+const chatGroups = computed(() => {
+  const today = dayStart(new Date())
+  const day = 86400000
+  const groups = [
+    { label: 'Сегодня', from: today, items: [] },
+    { label: 'Вчера', from: today - day, items: [] },
+    { label: 'За неделю', from: today - 7 * day, items: [] },
+    { label: 'Раньше', from: -Infinity, items: [] },
+  ]
+  for (const c of chats.value) {
+    const d = parseDate(c.updatedon)
+    const t = d && !isNaN(d) ? d.getTime() : -Infinity
+    groups.find((g) => t >= g.from).items.push(c)
+  }
+  return groups.filter((g) => g.items.length)
+})
+
+const chatDate = (s) => {
+  const d = parseDate(s)
+  if (!d || isNaN(d)) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  if (dayStart(d) === dayStart(new Date())) return pad(d.getHours()) + ':' + pad(d.getMinutes())
+  return pad(d.getDate()) + '.' + pad(d.getMonth() + 1)
+}
+
+const closeOnOutside = (e) => {
+  if (listOpen.value && root.value && !root.value.querySelector('.gtsai-list')?.contains(e.target)
+    && !e.target.closest?.('.gtsai-switch')) {
+    listOpen.value = false
+  }
+}
+onMounted(() => document.addEventListener('mousedown', closeOnOutside))
+onBeforeUnmount(() => document.removeEventListener('mousedown', closeOnOutside))
+
+const toggleList = () => {
+  listOpen.value = !listOpen.value
+  editId.value = 0
+  if (listOpen.value) loadChats()
+}
+
+const pickChat = (id) => {
+  // Пока идёт ответ, лента принадлежит ему: переключение стёрло бы его на лету.
+  if (busy.value) return
+  listOpen.value = false
+  if (String(id) !== String(chatId.value)) openChat(id)
+}
+
+const newChat = () => {
+  listOpen.value = false
+  openChat(0)
+}
+
+const startRename = async (c) => {
+  editId.value = c.id
+  editTitle.value = c.title || ''
+  await nextTick()
+  const el = Array.isArray(editInput.value) ? editInput.value[0] : editInput.value
+  if (el) { el.focus(); el.select() }
+}
+
+// Enter и потеря фокуса приходят оба — второй вызов видит editId = 0 и выходит.
+const saveTitle = async (c) => {
+  if (editId.value !== c.id) return
+  editId.value = 0
+  const title = editTitle.value.trim()
+  if (!title || title === c.title) return
+  const was = c.title
+  c.title = title
+  try {
+    const r = await fetch('/gtsai/rename', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-GTSAI-Token': csrf.value },
+      body: JSON.stringify({ setting: props.setting, chat_id: c.id, title }),
+    })
+    const j = await r.json()
+    if (!j.success) { c.title = was; error.value = j.message }
+    else c.title = j.data.title
+  } catch (e) {
+    c.title = was
+    error.value = 'Не удалось переименовать: ' + e.message
+  }
+}
+
 const pageContext = () => ({
   page: props.page || location.pathname,
   get: props.params || Object.fromEntries(new URLSearchParams(location.search)),
@@ -277,7 +422,8 @@ onMounted(async () => {
         if (saved !== null) askConfirm.value = saved === '1'
       } catch (e) { /* приватное окно — не помним */ }
     }
-    if (j.data.save_history) loadChats()
+    history.value = !!j.data.save_history
+    if (history.value) loadChats()
     loadModels()
   } catch (e) {
     error.value = 'Не удалось получить настройки чата: ' + e.message
@@ -344,6 +490,13 @@ const openChat = async (id) => {
         // вживую. Достаём их, чтобы открытый заново чат выглядел так же.
         const msg = { role: row.role, content: row.content || '' }
         let files = []
+        // Что было приложено к вопросу: имена сервер кладёт рядом с id файлов.
+        if (row.role === 'user' && row.blocks) {
+          try {
+            const b = JSON.parse(row.blocks)
+            if (b.file_names) msg.content = msg.content ? msg.content + '\n📎 ' + b.file_names : '📎 ' + b.file_names
+          } catch (e) { /* без имён — покажем текст */ }
+        }
         if (row.role === 'assistant' && row.blocks) {
           try {
             const b = JSON.parse(row.blocks)
@@ -521,7 +674,9 @@ const send = async (route = '/message') => {
     controller = null
     // Ответ дописан (или оборван) — дальше показываем его как есть.
     answer.shown = answer.content
-    if (chatId.value && !chats.value.some((c) => String(c.id) === String(chatId.value))) loadChats()
+    // Перечитываем всегда: у чата сдвинулось время, и он должен подняться
+    // наверх списка, а новый — появиться в нём.
+    if (chatId.value && history.value) loadChats()
   }
 }
 
@@ -649,6 +804,7 @@ defineExpose({ openChat, loadChats })
 /* Цвет только из токенов темы: своих хексов и палитры PrimeVue быть не должно,
    иначе тёмная схема ломается. */
 .gtsai {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -660,24 +816,117 @@ defineExpose({ openChat, loadChats })
 }
 .gtsai-head {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.375rem;
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--gts-line);
 }
-.gtsai-title { font-weight: var(--gts-weight-head); }
-.gtsai-chats {
-  flex: 1;
-  min-width: 6rem;
-  max-width: 14rem;
+.gtsai-title { font-weight: var(--gts-weight-head); white-space: nowrap; margin-right: auto; }
+
+/* Переключатель чатов: подпись текущего разговора, а не поле формы. */
+.gtsai-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 16rem;
   height: var(--gts-control-h-sm);
+  margin-left: auto;
+  padding: 0 0.5rem;
+  border: 1px solid var(--gts-line);
+  border-radius: var(--gts-radius-s);
   background: var(--gts-surface);
   color: var(--gts-ink);
-  border: 1px solid var(--gts-field-border);
-  border-radius: var(--gts-radius-s);
   font: inherit;
   font-size: var(--gts-size-sm);
+  cursor: pointer;
+}
+.gtsai-title + .gtsai-switch { margin-left: 0; }
+.gtsai-switch:hover, .gtsai-switch--open { border-color: var(--gts-line-strong); background: var(--gts-surface-2); }
+.gtsai-switch-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtsai-switch-caret { flex: none; color: var(--gts-ink-3); font-size: 0.75em; }
+.gtsai-icon-btn {
+  flex: none;
+  width: var(--gts-control-h-sm);
+  height: var(--gts-control-h-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--gts-line);
+  border-radius: var(--gts-radius-s);
+  background: var(--gts-surface);
+  color: var(--gts-ink-2);
+  cursor: pointer;
+  line-height: 1;
+}
+.gtsai-icon-btn:hover { background: var(--gts-surface-2); color: var(--gts-ink); border-color: var(--gts-line-strong); }
+.gtsai-icon-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Выпадающий список чатов — поверх ленты, во всю ширину панели. */
+.gtsai-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--gts-control-h-sm) + 1.0625rem);
+  left: 0.5rem;
+  right: 0.5rem;
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 0.25rem;
+  background: var(--gts-surface);
+  border: 1px solid var(--gts-line-strong);
+  border-radius: var(--gts-radius);
+  box-shadow: var(--gts-shadow-l);
+}
+.gtsai-list-empty { padding: 0.5rem; color: var(--gts-ink-3); font-size: var(--gts-size-sm); }
+.gtsai-list-group {
+  padding: 0.5rem 0.5rem 0.25rem;
+  color: var(--gts-ink-3);
+  font-size: var(--gts-size-sm);
+  font-weight: var(--gts-weight-med);
+}
+.gtsai-list-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--gts-radius-s);
+  cursor: pointer;
+}
+.gtsai-list-item:hover { background: var(--gts-surface-2); }
+.gtsai-list-item--on { background: var(--gts-accent-soft); }
+.gtsai-list-item--on:hover { background: var(--gts-accent-soft); }
+.gtsai-list-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtsai-list-date { flex: none; color: var(--gts-ink-3); font-size: var(--gts-size-sm); }
+.gtsai-list-rename {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  border-radius: var(--gts-radius-s);
+  background: none;
+  color: var(--gts-ink-3);
+  cursor: pointer;
+  opacity: 0;
+}
+.gtsai-list-item:hover .gtsai-list-rename,
+.gtsai-list-item--on .gtsai-list-rename,
+.gtsai-list-rename:focus-visible { opacity: 1; }
+.gtsai-list-rename:hover { background: var(--gts-surface-3); color: var(--gts-ink); }
+/* На тач-экранах наведения нет — карандаш виден всегда. */
+@media (hover: none) { .gtsai-list-rename { opacity: 1; } }
+.gtsai-list-edit {
+  flex: 1;
+  min-width: 0;
+  height: 1.75rem;
+  padding: 0 0.375rem;
+  background: var(--gts-surface);
+  color: var(--gts-ink);
+  border: 1px solid var(--gts-field-border-focus);
+  border-radius: var(--gts-radius-s);
+  box-shadow: var(--gts-field-ring);
+  outline: none;
+  font: inherit;
 }
 /* Вызовы инструментов: служебная строка, читать её не обязательно -
    поэтому мельче и приглушённее текста ответа. */
