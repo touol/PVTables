@@ -169,7 +169,7 @@
         <button class="gtsai-attach" :disabled="busy || uploading" title="Прикрепить файл или снимок" @click="pick">
           {{ uploading ? '…' : '+' }}
         </button>
-        <input ref="picker" type="file" multiple accept="image/*,application/pdf,.xlsx,.xlsm,.xls,.csv,.txt,.md,.markdown,.json,.xml,.yml,.yaml,.log" hidden @change="onPick">
+        <input ref="picker" type="file" multiple accept="image/*,application/pdf,.xlsx,.xlsm,.xls,.csv,.txt,.md,.markdown,.json,.xml,.yml,.yaml,.log" class="gtsai-picker" hidden @change="onPick">
         <select
           v-if="models.length"
           v-model="model"
@@ -1142,6 +1142,9 @@ defineExpose({ openChat, loadChats })
 }
 .gtsai-attach:hover { background: var(--gts-surface-2); color: var(--gts-ink); }
 .gtsai-attach:disabled { opacity: 0.5; cursor: default; }
+/* ⚠️ Атрибута hidden мало: стили сайта (display у input) его перебивали, и
+   рядом с «+» торчала системная кнопка «Выберите файл». */
+.gtsai-picker { display: none !important; }
 .gtsai-box-foot { display: flex; align-items: center; gap: 0.375rem; }
 .gtsai-box-spacer { flex: 1; }
 /* Модель и прочие пометки — спокойным тоном: это подпись, а не действие. */
