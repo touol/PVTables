@@ -118,7 +118,7 @@
       :parent-id="123"
       parent-class="modResource"
       list-name="gallery"
-      api-endpoint="/api/file-gallery"
+      api-endpoint="/gtsapi/file-gallery"
     /&gt;
   &lt;/div&gt;
 &lt;/template&gt;</pre>
@@ -177,7 +177,7 @@
                     <pre>import { FileGalleryAPI, fileUtils } from 'pvtables'
 
 // Создание экземпляра API
-const api = new FileGalleryAPI('/api/file-gallery')
+const api = new FileGalleryAPI('/gtsapi/file-gallery')
 
 // Загрузка списка файлов
 async function loadFiles() {

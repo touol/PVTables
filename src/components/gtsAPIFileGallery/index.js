@@ -1,4 +1,5 @@
 // Экспорт всех компонентов галереи файлов
+import { apiUrl } from '../../utils/apiPath.js'
 import FileGallery from './FileGallery.vue'
 import FileUploadDialog from './FileUploadDialog.vue'
 import FileEditDialog from './FileEditDialog.vue'
@@ -25,7 +26,8 @@ export function install(app) {
 
 // Конфигурация по умолчанию
 export const defaultConfig = {
-  apiEndpoint: '/api/file-gallery',
+  // путь API — из настройки gtsapi_api_path; геттер, чтобы читать на момент обращения
+  get apiEndpoint() { return apiUrl('file-gallery') },
   allowedExtensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip', 'rar'],
   maxFileSize: 10485760, // 10MB
   pageSize: 20,

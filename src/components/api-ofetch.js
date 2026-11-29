@@ -1,19 +1,10 @@
 import { ofetch } from 'ofetch';
 import { useNotifications } from "./useNotifications";
+import { apiUrl } from "../utils/apiPath.js";
 
 export default (tableName, timeout = 60000) => {
-  let baseURL = '/';
-  
-  // Конфигурация для SSR поддержки
-  if (typeof window === 'undefined') {
-    if (typeof globalThis.SSR_BASE_URL !== 'undefined') {
-      baseURL = globalThis.SSR_BASE_URL;
-    } else {
-      baseURL = 'http://localhost/';
-    }
-  }
-
-  const apiBaseURL = `${baseURL}api/${tableName}`;
+  // Путь API — из настройки gtsapi_api_path; в SSR apiUrl сам добавляет SSR_BASE_URL
+  const apiBaseURL = apiUrl(tableName);
   const { notify } = useNotifications();
 
   // Создаем экземпляр ofetch с базовой конфигурацией

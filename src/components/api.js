@@ -1,18 +1,13 @@
 import axios from "axios";
 import { useNotifications } from "./useNotifications";
+import { apiUrl } from "../utils/apiPath.js";
 
 // console.log(import.meta.env)
 
-export default (tableName, timeout = 60000) => {  
-  let baseURL = '/'
-  // console.log('import.meta.env',import.meta.env)
-  // if(import.meta.env.VITE_API_BASE_URL){
-  //   baseURL = import.meta.env.VITE_API_BASE_URL
-  // }
-  
-  // Конфигурация для SSR поддержки
+export default (tableName, timeout = 60000) => {
+  // Путь API — из настройки gtsapi_api_path (utils/apiPath.js)
   const axiosConfig = {
-    baseURL: `${baseURL}api/${tableName}`,
+    baseURL: apiUrl(tableName),
     timeout: timeout
   };
 

@@ -1,4 +1,5 @@
 import { markRaw } from 'vue';
+import { apiUrl } from '../utils/apiPath.js';
 import { compile } from 'vue';
 
 /**
@@ -669,7 +670,7 @@ export function usePVTableActions({
       });
       
       // Создаем временную ссылку для скачивания
-      const url = `/api/${props.table}?${params.toString()}`;
+      const url = apiUrl(`${props.table}?${params.toString()}`);
       
       // Создаем невидимую ссылку и кликаем по ней
       const link = document.createElement('a');

@@ -117,6 +117,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Dialog from 'primevue/dialog'
+import { apiUrl } from '../../utils/apiPath.js'
 import { jsPDF } from 'jspdf'
 
 const props = defineProps({
@@ -416,7 +417,7 @@ const uploadFile = async (blob, ext) => {
   fd.append('source', String(props.mediaSource))
   fd.append('file',   blob, filename)
 
-  const resp = await fetch(`/api/files?action=upload&source=${encodeURIComponent(props.mediaSource)}`, {
+  const resp = await fetch(apiUrl(`files?action=upload&source=${encodeURIComponent(props.mediaSource)}`), {
     method: 'POST',
     credentials: 'include',
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -429,7 +430,7 @@ const uploadFile = async (blob, ext) => {
   // Фолбэк на листинг папки — если старый бэк url не вернул.
   let url = json?.data?.url || (Array.isArray(json?.data) ? json.data[0]?.url : '')
   if (!url) {
-    const listResp = await fetch(`/api/files?path=${encodeURIComponent(props.uploadPath)}&source=${encodeURIComponent(props.mediaSource)}`, {
+    const listResp = await fetch(apiUrl(`files?path=${encodeURIComponent(props.uploadPath)}&source=${encodeURIComponent(props.mediaSource)}`), {
       credentials: 'include',
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
     })

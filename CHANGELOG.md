@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0 — путь API из настройки (несовместимо)
+
+Путь к API gtsAPI больше не прибит как `/api/`. Он берётся из системной настройки
+`gtsapi_api_path` (по умолчанию `gtsapi`), плагин gtsAPI выводит его на страницу:
+`window.gtsapi_api_path = "/gtsapi/"`. Нужен gtsAPI >= 2.0.0.
+
+- `utils/apiPath.js`: `apiPath()` → `"/gtsapi/"`, `apiUrl('gsOrder')` → `"/gtsapi/gsOrder"`.
+  Оба экспортируются из пакета: `import { apiUrl } from 'pvtables/dist/pvtables'`.
+- На него переведены `apiCtor`, `apiFetch`, экспорт в Excel, `files` (TanTable, PhotoCapture,
+  FileService), `get_assets_path`, умолчание `apiEndpoint` галереи файлов.
+- В SSR путь приходит в `globalThis.gtsapi_api_path`, хост — как раньше в `SSR_BASE_URL`.
+- **Компоненты не должны писать `/api/` сами** — только `apiUrl(...)` или `apiCtor`.
+
 ## 0.2.1
 
 ### Модальная форма из ответа сервера

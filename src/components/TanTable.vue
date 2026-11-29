@@ -9,6 +9,7 @@
  * Переключение обратно на PrimeVue: emit('switch-engine').
  */
 import './TanTable.css'
+import { apiUrl } from '../utils/apiPath.js'
 
 import { ref, computed, h, watch, nextTick, onMounted, onBeforeUnmount, customRef } from 'vue'
 import {
@@ -944,7 +945,7 @@ const resolveFileUrl = async (value, mediaSource) => {
   const name = lastSlash >= 0 ? clean.slice(lastSlash + 1) : clean
   try {
     const src = mediaSource || 1
-    const resp = await fetch(`/api/files?path=${encodeURIComponent(dir)}&source=${src}`, {
+    const resp = await fetch(apiUrl(`files?path=${encodeURIComponent(dir)}&source=${src}`), {
       credentials: 'include',
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
     })

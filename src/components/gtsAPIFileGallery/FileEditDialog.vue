@@ -187,6 +187,7 @@
 </template>
 
 <script>
+import { apiUrl } from '../../utils/apiPath.js'
 export default {
   name: 'FileEditDialog',
   props: {
@@ -196,7 +197,7 @@ export default {
     },
     apiEndpoint: {
       type: String,
-      default: '/api/file-gallery'
+      default: () => apiUrl('file-gallery')
     }
   },
   data() {

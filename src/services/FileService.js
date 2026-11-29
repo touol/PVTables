@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { useNotifications } from '../components/useNotifications';
+import { apiUrl } from '../utils/apiPath.js';
 const { notify } = useNotifications();
 
 /**
@@ -9,7 +10,7 @@ export default class FileService {
   constructor() {
     // Создаем экземпляр axios с настройками для MODX
     this.api = axios.create({
-      baseURL: '/api',
+      baseURL: apiUrl().replace(/\/$/, ''),
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest'

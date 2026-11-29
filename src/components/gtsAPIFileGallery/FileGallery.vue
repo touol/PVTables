@@ -281,6 +281,7 @@
 </template>
 
 <script>
+import { apiUrl } from '../../utils/apiPath.js'
 import FileUploadDialog from './FileUploadDialog.vue'
 import FileEditDialog from './FileEditDialog.vue'
 import FileViewDialog from './FileViewDialog.vue'
@@ -336,7 +337,7 @@ export default {
     },
     apiEndpoint: {
       type: String,
-      default: '/api/file-gallery'
+      default: () => apiUrl('file-gallery')
     }
   },
   data() {

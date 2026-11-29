@@ -1,3 +1,4 @@
+import { apiUrl } from './apiPath.js'
 export class ComponentLoader {
   constructor(app) {
     this.app = app
@@ -15,7 +16,7 @@ export class ComponentLoader {
     
     try {
       // Пытаемся получить assets path с сервера
-      const response = await fetch('/api/get_assets_path')
+      const response = await fetch(apiUrl('get_assets_path'))
       const data = await response.json()
       
       if (data.data.assets_path) {

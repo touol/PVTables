@@ -30,6 +30,8 @@ import { FileGallery, FileUploadDialog, FileEditDialog, FileViewDialog, FileGall
 // Сток и так в бандле (PVTableModel, filebrowser/FileView), лишнего веса нет.
 import DataTable from "primevue/datatable";
 import { ComponentLoader } from './utils/component-loader.js'
+// Путь API из настройки gtsapi_api_path — компонентам строить адреса только через него
+import { apiUrl, apiPath } from './utils/apiPath.js'
 // Чат ИИ (шлюз /gtsai, компонент gtsAI). Живёт здесь, потому что PVTables уже
 // есть на каждой странице: иначе страница вроде расчёта тянула бы второй
 // Vue-app ради одного чата. Разбор markdown внутри — динамическим import(),
@@ -383,6 +385,8 @@ export {
     PVTabs as PVTabs,
     apiCtor as apiCtor,
     apiFetch as apiFetch,
+    apiUrl as apiUrl,
+    apiPath as apiPath,
     gtsAutoComplete as gtsAutoComplete,
     PVAutoComplete as PVAutoComplete,
     PVMultiAutoComplete as PVMultiAutoComplete,
