@@ -146,11 +146,17 @@
          @drop.prevent="onDrop">
       <!-- Вложения: снимок можно просто вставить из буфера, файл — перетащить
            или выбрать кнопкой. -->
-      <div v-if="files.length" class="gtsai-files">
+      <div v-if="files.length || progress" class="gtsai-files">
         <span v-for="f in files" :key="f.id" class="gtsai-file">
           {{ f.name }}
-          <span class="gtsai-file-size">{{ kb(f.size) }}</span>
+          <span class="gtsai-file-size">{{ kb(f.size) }}{{ f.pages ? ', ' + f.pages + ' стр.' : '' }}</span>
           <button class="gtsai-file-x" title="Убрать" @click="dropFile(f)">✕</button>
+        </span>
+        <!-- Большой файл грузится кусками: видно, сколько осталось, и что
+             после загрузки идёт разбор PDF, а не зависание. -->
+        <span v-if="progress" class="gtsai-file gtsai-file--progress">
+          {{ progress.name }}
+          <span class="gtsai-file-size">{{ progress.parsing ? 'разбираю…' : progress.pct + '%' }}</span>
         </span>
       </div>
 
@@ -562,26 +568,64 @@ const onPaste = (e) => {
 
 // Грузим сразу, не дожидаясь отправки: так видно имя и размер, а ошибка
 // (не тот тип, слишком большой) приходит до того, как написан вопрос.
+// Большой файл (проект PDF на 50 МБ) уходит кусками: так он проходит через
+// лимиты PHP и nginx по умолчанию (2 МБ на файл, 8 МБ на запрос, 1 МБ тело) и
+// их не надо поднимать на каждом сервере. Шлюз собирает куски сам.
+// 900 КБ: у nginx по умолчанию client_max_body_size 1m, кусок с обвязкой формы должен в него влезать.
+const CHUNK = 900 * 1024
+const progress = ref(null)
+
+const postUpload = async (form) => {
+  form.append('setting', props.setting)
+  form.append('chat_id', chatId.value)
+  const r = await fetch('/gtsai/upload', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-GTSAI-Token': csrf.value },
+    body: form,
+  })
+  return r.json()
+}
+
+const uploadOne = async (file) => {
+  const name = file.name || 'снимок.png'
+  if (file.size <= CHUNK) {
+    const form = new FormData()
+    form.append('file', file, name)
+    return postUpload(form)
+  }
+  const total = Math.ceil(file.size / CHUNK)
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+  let j = null
+  for (let i = 0; i < total; i++) {
+    progress.value = { name, pct: Math.round((i / total) * 100) }
+    const form = new FormData()
+    form.append('file', file.slice(i * CHUNK, (i + 1) * CHUNK), name)
+    form.append('upload_id', id)
+    form.append('chunk_index', i)
+    form.append('chunk_total', total)
+    form.append('file_name', name)
+    form.append('file_size', file.size)
+    // На последнем куске сервер собирает файл и разбирает PDF - это дольше.
+    if (i === total - 1) progress.value = { name, pct: 100, parsing: true }
+    j = await postUpload(form)
+    if (!j.success) return j
+  }
+  return j
+}
+
 const upload = async (list) => {
   if (!list.length) return
   uploading.value = true
   for (const file of list) {
     try {
-      const form = new FormData()
-      form.append('file', file, file.name || 'снимок.png')
-      form.append('setting', props.setting)
-      form.append('chat_id', chatId.value)
-      const r = await fetch('/gtsai/upload', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'X-GTSAI-Token': csrf.value },
-        body: form,
-      })
-      const j = await r.json()
+      const j = await uploadOne(file)
       if (!j.success) { error.value = j.message; continue }
       files.value.push(j.data)
     } catch (e) {
       error.value = 'Не удалось загрузить файл: ' + e.message
+    } finally {
+      progress.value = null
     }
   }
   uploading.value = false
@@ -1127,6 +1171,7 @@ defineExpose({ openChat, loadChats })
   font-size: var(--gts-size-sm);
 }
 .gtsai-file-size { color: var(--gts-ink-3); }
+.gtsai-file--progress { background: var(--gts-accent-soft); color: var(--gts-ink); }
 .gtsai-file-x {
   border: 0;
   background: none;
