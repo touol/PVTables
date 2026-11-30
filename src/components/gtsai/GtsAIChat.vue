@@ -136,6 +136,9 @@
         <div v-else class="gtsai-text">{{ m.content }}</div>
       </div>
       <div v-if="error" class="gtsai-error">{{ error }}</div>
+      <div v-if="stale" class="gtsai-notice">
+        Чат обновился на сервере, пока страница была открыта. Обновите страницу (F5) — ответы будут с оформлением.
+      </div>
     </div>
 
     <!-- Поле ввода и его кнопки — в одной рамке: так понятнее, что кнопки
@@ -224,7 +227,7 @@
  * Всё, что решает поведение чата (промпт, права, модель, лимиты), лежит в базе
  * за именем настроек. Снаружи передаётся только это имя — ключ, не параметры.
  */
-import { ref, computed, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent, h } from 'vue'
 
 /**
  * changed — данные в системе изменились (ИИ применил правку или её откатили).
@@ -378,9 +381,27 @@ const pageContext = () => ({
   get: props.params || Object.fromEntries(new URLSearchParams(location.search)),
 })
 
+// Ответ простым текстом: пока грузится разметка и если она не загрузилась.
+const PlainAnswer = (p) => h('div', { class: 'gtsai-text' }, p.modelValue || '')
+PlainAnswer.props = ['modelValue']
+
+// Сервер обновился, пока вкладка была открыта: старый код просит ленивые куски
+// по старым именам, а их уже нет (404). Тогда показываем ответ текстом и просим
+// обновить страницу - раньше ответ просто не появлялся (01.12.2026, modx28).
+const stale = ref(false)
+
 // Предпросмотр грузится динамическим import() — значит уедет в ленивый чанк,
 // а не в pvtables.js, который есть на каждой странице.
-const MdPreview = defineAsyncComponent(async () => (await import('./preview.js')).MdPreview)
+// suspensible: false - чтобы сработали loading/errorComponent: внутри Suspense
+// ошибка загрузки уходила наверх, и пузырь оставался пустым.
+const MdPreview = defineAsyncComponent({
+  loader: async () => (await import('./preview.js')).MdPreview,
+  loadingComponent: PlainAnswer,
+  errorComponent: PlainAnswer,
+  delay: 0,
+  suspensible: false,
+  onError: (err, retry, fail) => { stale.value = true; fail() },
+})
 
 // Светлая или тёмная — та же, что у сайта: у MdPreview своя тема, и без этого
 // чат остался бы светлым на тёмной странице.
@@ -391,8 +412,14 @@ let schemeWatch = null
 // блоки кода и половинки таблиц.
 let heal = null
 const healIfNeeded = async (m) => {
-  if (!heal) heal = (await import('./markdown.js')).healPartial
-  m.shown = heal(m.content)
+  try {
+    if (!heal) heal = (await import('./markdown.js')).healPartial
+    m.shown = heal(m.content)
+  } catch (e) {
+    // Кусок не загрузился (см. stale) - дозакрывать нечем, текст и так виден.
+    stale.value = true
+    m.shown = m.content
+  }
 }
 
 onMounted(() => {
@@ -1127,6 +1154,14 @@ defineExpose({ openChat, loadChats })
   background: var(--gts-danger-soft);
   border-radius: var(--gts-radius);
   padding: 0.5rem 0.625rem;
+}
+.gtsai-notice {
+  margin-top: 0.5rem;
+  color: var(--gts-ink);
+  background: var(--gts-warn-soft);
+  border-radius: var(--gts-radius);
+  padding: 0.5rem 0.625rem;
+  font-size: var(--gts-size-sm);
 }
 /* Ввод: одна рамка на поле и его кнопки. */
 .gtsai-box {
