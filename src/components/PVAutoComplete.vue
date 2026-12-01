@@ -102,6 +102,13 @@
     show_id.value = ""
     if (model.value) model.value = ""
   })
+  // Значение стёрли снаружи (✕ формы, «Очистить») — убрать и текст выбранного
+  watch(model, (v) => {
+    if (v === null || v === undefined || v === '' || Number(v) === 0) {
+      if (selectedItem.value && typeof selectedItem.value === 'object' && Object.keys(selectedItem.value).length) selectedItem.value = {}
+      show_id.value = ""
+    }
+  })
   const emit = defineEmits(['update:id', 'set-value', 'tab']);
 
   const { notify } = useNotifications()

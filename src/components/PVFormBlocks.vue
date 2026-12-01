@@ -23,7 +23,7 @@
             <span v-if="isFieldRequired(col)" class="text-red-500 ml-1">*</span>
           </label>
           <div class="pvform-control" :style="{ maxWidth: fieldWidth }">
-            <div :class="{ 'p-invalid': isFieldInvalid(col) }">
+            <div :class="{ 'p-invalid': isFieldInvalid(col), 'pvform-clearable': canClear(col) }">
               <EditField
                 :field="col"
                 v-model="model[col.field]"
@@ -33,6 +33,9 @@
                 :selectSettings="selectSettings[col.field]"
                 @set-value="$emit('set-value')"
               />
+              <!-- clearable: стереть значение одним нажатием (фильтры на планшете) -->
+              <button v-if="canClear(col) && hasValue(col)" type="button" class="pvform-clear" title="Стереть"
+                      @click="$emit('clear', col.field)"><i class="pi pi-times"></i></button>
             </div>
             <small v-if="col.desc" class="block mt-1 text-gray-600">{{ col.desc }}</small>
             <small v-if="isFieldInvalid(col)" class="block mt-1 text-red-500">Поле обязательно для заполнения</small>
@@ -60,8 +63,10 @@ export default {
     labelPosition: { type: String, default: 'left' },
     blockCols: { type: Number, default: 1 },
     inline: { type: Boolean, default: false },
+    // кнопка «стереть» у заполненных полей; у колонки clearable: false — без неё
+    clearable: { type: Boolean, default: false },
   },
-  emits: ['set-value'],
+  emits: ['set-value', 'clear'],
   methods: {
     // Колонки ступенями в CSS: узкий экран сам сводит их к одной, без JS
     clampCols(n) {
@@ -73,6 +78,16 @@ export default {
       const span = Number(col.col_span) || 1
       if (cols < 2 || span < 2) return null
       return { gridColumn: `span ${Math.min(span, cols)}` }
+    },
+    canClear(col) {
+      return this.clearable && col.clearable !== false && col.type !== 'boolean' && !col.readonly
+    },
+    hasValue(col) {
+      const v = this.model[col.field]
+      if (v === null || v === undefined || v === '' || v === 0 || v === '0') return false
+      if (Array.isArray(v)) return v.length > 0
+      if (typeof v === 'object') return Object.keys(v).length > 0
+      return true
     },
     isFieldRequired(col) {
       const required = col.required
@@ -148,6 +163,38 @@ export default {
   .pvform-control .p-textarea,
   .pvform-control .p-autocomplete { width: 100%; }
   .pvform-control .p-datepicker .p-inputtext { width: 100%; }
+
+  /* clearable: поле и красный ✕ в строку; кнопка размером с контрол — по ней попадают пальцем */
+  .pvform-clearable { display: flex; align-items: stretch; gap: 0.25rem; }
+  .pvform-clearable > :first-child { flex: 1 1 auto; min-width: 0; }
+  .pvform-clear {
+    flex: 0 0 auto; width: var(--gts-control-h, 2.5rem); min-height: var(--gts-control-h, 2.5rem);
+    display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+    border: 1px solid var(--gts-danger); border-radius: var(--gts-radius, 6px);
+    background: var(--gts-surface); color: var(--gts-danger);
+  }
+  .pvform-clear:hover { background: var(--gts-danger-soft); }
+  .pvform-clear .pi { font-size: 0.9rem; font-weight: 700; }
+
+  /* variant="filters": каждое поле — рамка с подписью сверху внутри, поля в ряд с переносом.
+     Подпись не висит между соседними полями — сразу видно, к чему она */
+  .pvform--filters .pvform-inline,
+  .pvform--filters .pvform-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .pvform--filters .pvform-field {
+    flex-direction: column; align-items: stretch; gap: 0.2rem; margin-bottom: 0;
+    padding: 0.35rem 0.5rem 0.5rem; border: 1px solid var(--gts-line); border-radius: var(--gts-radius, 6px);
+    background: var(--gts-surface);
+  }
+  .pvform--filters .pvform-label {
+    width: auto; padding-top: 0; font-size: var(--gts-size-sm); color: var(--gts-ink-2); line-height: 1.2;
+  }
+  /* ширина — по виду поля, а не общая 18rem: id и название не обрезаются, дата не растягивается */
+  .pvform--filters .pvform-control { width: 21rem; max-width: 100% !important; }
+  .pvform--filters .pvform-field:has(.multi-autocomplete) .pvform-control { width: 28rem; }
+  .pvform--filters .pvform-field:has(.p-datepicker) .pvform-control { width: 13rem; }
+  .pvform--filters .pvform-control .gts-ac__id-field { flex: 0 0 5.5rem !important; min-width: 0; }
+  /* галочка — подпись и флажок в рамке так же, без растяжки на ширину поля */
+  .pvform--filters .pvform-field:has(.p-checkbox) .pvform-control { max-width: none !important; }
 
   /* Адаптив: сначала ужимаем ряды блоков, потом колонки полей,
      в самом узком — подпись уезжает наверх */

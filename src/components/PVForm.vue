@@ -1,5 +1,5 @@
 <template>
-  <div class="pvform">
+  <div class="pvform" :class="variant ? 'pvform--' + variant : null">
     <v-runtime-template 
       v-if="form && form.template" 
       :template="form.template"
@@ -18,10 +18,12 @@
             :autocompleteSettings="autocompleteSettings"
             :selectSettings="selectSettings2"
             :fieldWidth="computedFieldWidth"
-            :labelPosition="labelPosition"
+            :labelPosition="labelPositionResolved"
             :blockCols="blockCols"
             :inline="inline"
+            :clearable="clearable"
             @set-value="setValue()"
+            @clear="clearField"
           />
         </TabPanel>
         <TabPanel v-if="additionalFields.length > 0" value="additional">
@@ -31,10 +33,12 @@
             :autocompleteSettings="autocompleteSettings"
             :selectSettings="selectSettings2"
             :fieldWidth="computedFieldWidth"
-            :labelPosition="labelPosition"
+            :labelPosition="labelPositionResolved"
             :blockCols="blockCols"
             :inline="inline"
+            :clearable="clearable"
             @set-value="setValue()"
+            @clear="clearField"
           />
         </TabPanel>
       </TabPanels>
@@ -46,10 +50,12 @@
       :autocompleteSettings="autocompleteSettings"
       :selectSettings="selectSettings2"
       :fieldWidth="computedFieldWidth"
-      :labelPosition="labelPosition"
+      :labelPosition="labelPositionResolved"
       :blockCols="blockCols"
       :inline="inline"
+      :clearable="clearable"
       @set-value="setValue()"
+      @clear="clearField"
     />
   </div>
 </template>
@@ -103,6 +109,21 @@ export default {
       type: Boolean,
       default: false
     },
+    // красный ✕ «стереть» у заполненных полей (фильтры; на планшете стирать неудобно). Событие clear(field)
+    clearable: {
+      type: Boolean,
+      default: false
+    },
+    // вид формы: 'filters' — поле в рамке с подписью сверху внутри, поля в ряд (строка фильтров страницы)
+    variant: {
+      type: String,
+      default: ''
+    },
+    // подпись 'left' | 'top'; по умолчанию — form.label_position, иначе left
+    labelPosition: {
+      type: String,
+      default: ''
+    },
     fieldWidth: {
       type: String,
       default: null // null = auto (18rem/24rem), 'full' = 100%, или любое CSS значение типа '30rem', '400px'
@@ -122,7 +143,7 @@ export default {
       default: () => ({})
     }
   },
-  emits: ['update:modelValue', 'set-value'],
+  emits: ['update:modelValue', 'set-value', 'clear'],
   data() {
     return {
       selectSettings2: {},
@@ -178,8 +199,8 @@ export default {
     blockCols() {
       return Number(this.form && this.form.block_cols) || 1
     },
-    labelPosition() {
-      return (this.form && this.form.label_position) || 'left'
+    labelPositionResolved() {
+      return this.labelPosition || (this.form && this.form.label_position) || (this.variant === 'filters' ? 'top' : 'left')
     },
     rootBlocks() {
       return this.blocksOf(this.form || {})
@@ -255,6 +276,13 @@ export default {
   methods: {
     setValue() {
       this.$emit('set-value', this.model)
+    },
+    // ✕ у поля: мультиполе — пустой список, остальное — null; затем как обычная правка (set-value)
+    clearField(field) {
+      const col = (Array.isArray(this.columns2) ? this.columns2 : Object.values(this.columns2)).find(c => c.field === field)
+      this.model[field] = Array.isArray(this.model[field]) || (col && col.type === 'multiple') ? [] : null
+      this.$emit('clear', field)
+      this.setValue()
     },
     isFieldRequired(col) {
       // Проверяем required или needed

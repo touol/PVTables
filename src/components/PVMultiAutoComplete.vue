@@ -26,6 +26,8 @@
         class="gts-ac__search-field"
         @complete="search"
         @item-select="onAutocompleteItemSelect"
+        ref="searchAc"
+        @blur="onSearchBlur"
         @lazy-load="onLazyLoad"
         :disabled="disabled"
         :placeholder="field.label"
@@ -57,7 +59,7 @@
 <script setup>
   import AutoComplete from "./AutoComplete/AutoComplete.vue";
   import InputGroup from "primevue/inputgroup";
-  import { ref, watchEffect, onMounted, computed } from "vue";
+  import { ref, watch, watchEffect, onMounted, computed } from "vue";
   import { compile } from "vue";
   import InputText from "primevue/inputtext";
   import { useNotifications } from "./useNotifications.js";
@@ -458,6 +460,38 @@
 
   // Таймер отложенного авто-выбора (debounce) — чтобы промежуточный ввод не подставлялся
   let autoSelectTimer = null;
+
+  // Значение стёрли снаружи (✕ формы, «Очистить») — убрать и текст выбранного
+  watch(model, (v) => {
+    if (v === null || v === undefined || v === '' || Number(v) === 0) {
+      if (selectedItem.value && typeof selectedItem.value === 'object' && Object.keys(selectedItem.value).length) selectedItem.value = {}
+      show_id.value = ''
+    }
+  })
+
+  // Ушли с поля поиска, набрав текст и не выбрав строку (планшет: список не успел/не нажали) —
+  // выбрать по точному совпадению сразу, без ожидания паузы; одна найденная строка — она.
+  // Отложено: при нажатии на строку списка blur приходит раньше item-select
+  const searchAc = ref(null);
+  const onSearchBlur = () => {
+    setTimeout(async () => {
+      const typed = selectedItem.value
+      if (typeof typed !== 'string' || !typed.trim()) return
+      if (autoSelectTimer) { clearTimeout(autoSelectTimer); autoSelectTimer = null; }
+      const q = typed.trim()
+      let found = findExactMatchByContent(q, items.value)
+      if (!found) {
+        await search({ query: q });
+        if (autoSelectTimer) { clearTimeout(autoSelectTimer); autoSelectTimer = null; }
+        if (typeof selectedItem.value !== 'string') return
+        found = findExactMatchByContent(q, items.value) || (items.value.length === 1 ? items.value[0] : null);
+      }
+      // поиск на уходе заново открывает список — закрыть, фокус уже не здесь
+      searchAc.value?.hide?.();
+      if (found) autoSelectItem(found);
+      else notify('warn', { detail: `${props.field.label || 'Значение'}: «${q}» не найдено — выберите из списка` });
+    }, 250);
+  };
 
   const search = async ({ query }) => {
     try {

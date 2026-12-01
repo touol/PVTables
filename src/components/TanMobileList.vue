@@ -246,7 +246,7 @@
         <AccordionPanel v-for="col in filterableCols" :key="col.field" :value="col.field">
           <AccordionHeader>
             <span>{{ col.label || col.field }}</span>
-            <i v-if="isFilterActive(col.field)" class="pi pi-circle-fill text-primary ml-2" style="font-size:8px" />
+            <i v-if="isFilterActive(col.field)" class="pi pi-circle-fill ml-2" style="font-size:8px; color: var(--gts-danger)" title="Фильтр задан" />
           </AccordionHeader>
           <AccordionContent>
             <TanFilterPopoverUI
